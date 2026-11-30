@@ -1,0 +1,75 @@
+# arXiv:2610.02308: uniform Bz = 1e-12 G; P >= k_B * 1e5 * n^2.
+# *****************************************************************
+# Problem size and geometry
+# *****************************************************************
+# Box size is [-600 kpc, 600 kpc]^3
+geometry.prob_lo = [-1.8514065526075864e24, -1.8514065526075864e24, -1.8514065526075864e24]
+geometry.prob_hi = [1.8514065526075864e24, 1.8514065526075864e24, 1.8514065526075864e24]
+geometry.is_periodic = [0, 0, 0]
+
+# *****************************************************************
+# VERBOSITY
+# *****************************************************************
+amr.v = 1       # verbosity in Amr
+
+# *****************************************************************
+# Resolution and refinement
+# *****************************************************************
+amr.n_cell = [128, 128, 128]
+amr.max_level       = 7
+amr.blocking_factor = 32
+amr.max_grid_size   = 128
+amr.n_error_buf     = 3
+amr.grid_eff        = 0.7
+regrid_interval     = 2     # rebuild AMR hierarchy every two coarse steps
+
+do_reflux = 1
+do_subcycle = 0
+do_tracers = 0
+
+max_walltime = "240:00:00"
+cfl = 0.3
+init_shrink = 0.01	# shrink first timestep by a factor of 100
+stop_time = 2.209032e17   # 7 Gyr
+dt_cutoff = 1.0e-12	# abort if the timestep is less than time*dt_cutoff
+max_timesteps = 10000000
+
+# MHD parameters
+hydro.artificial_viscosity_coefficient = 0.1
+hydro.reconstruction_order = 3
+mhd.emf_reconstruction_order = 3
+mhd.emf_compute_scheme = "FelkerStone2018"
+mhd.emf_averaging_scheme = "LondrilloDelZanna2004"
+
+mhd.project_initial_b_field = false
+mhd.update_initial_b_energy = true
+
+cooling.read_tables_even_if_disabled = 1
+cooling.hdf5_data_file = "../extern/cooling/CloudyData_UVB=HM2012_resampled.h5"
+temperature_floor = 10.0
+density_floor = 1e-31
+
+checkpoint_interval = 10000
+plotfile_interval = 100
+statistics_interval = 250
+derived_vars = ["temperature", "bfield_strength"]
+
+# Collisionless AGORA particles only: no star formation or feedback.
+particles.eps_ff = 0.0
+particles.disable_SN_feedback = true
+particles.EMEF_enabled = false
+
+###################################
+## Disk and halo parameters
+###################################
+
+disk_galaxy.vcirc_file    = "../extern/agora_data/vcirc_with_constant_halo.csv"
+disk_galaxy.particle_file = "../extern/agora_data/AgoraGalaxy_particles_LOW.txt"
+# Independent OR criteria; gas mass threshold is a configurable convention.
+disk_galaxy.refine_gas_mass_Msun = 8.593e4
+disk_galaxy.refine_particle_count = 8
+
+disk_galaxy.disk_gas_mass_Msun = 8.59322e9  # solar masses
+disk_galaxy.disk_Rscale_kpc = 3.43218       # kpc
+disk_galaxy.disk_zscale_kpc = 0.343218      # kpc
+disk_galaxy.disk_temperature = 1.0e4        # K

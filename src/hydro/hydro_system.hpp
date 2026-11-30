@@ -1175,6 +1175,14 @@ void HydroSystem<problem_t>::EnforceLimits(amrex::Real const densityFloor, amrex
 				state[bx](i, j, k, internalEnergy_index) = new_Eint;
 				// total energy should NOT be updated here
 			}
+
+			// Optional problem-specific pressure support, applied at every hydro floor enforcement.
+			if constexpr (requires { HydroSystem_Traits<problem_t>::PressureFloor(rho_new); }) {
+				const amrex::Real floor_eint =
+				    ::quokka::EOS<problem_t>::ComputeEintFromPres(rho_new, HydroSystem_Traits<problem_t>::PressureFloor(rho_new), massScalars);
+				state[bx](i, j, k, energy_index) = amrex::max(state[bx](i, j, k, energy_index), Ekin + Emag + floor_eint);
+				state[bx](i, j, k, internalEnergy_index) = amrex::max(state[bx](i, j, k, internalEnergy_index), floor_eint);
+			}
 		}
 	});
 }
