@@ -68,6 +68,7 @@ namespace filesystem = experimental::filesystem;
 #include "chemistry/Chemistry.hpp"
 #include "conduction/AnisoConduction.hpp"
 #include "conduction/IsoConduction.hpp"
+#include "cooling/BetaCooling.hpp"
 #include "cooling/ResampledCooling.hpp"
 #include "dust/DustSources.hpp"
 #include "dust/dust_system.hpp"
@@ -175,6 +176,9 @@ template <typename problem_t> class QuokkaSimulation : public AMRSimulation<prob
 	quokka::dust::CoefficientIterationConfig dustCoefficientIteration_;
 	Real max_density_allowed = std::numeric_limits<amrex::Real>::max();
 	Real min_density_allowed = std::numeric_limits<amrex::Real>::min();
+
+	bool enableBetaCooling_ = false;
+	quokka::BetaCoolingParams betaCoolingParams_;
 
 	quokka::ResampledCooling::resampled_tables resampledTables_;
 	std::string coolingTableType_;
@@ -745,6 +749,54 @@ template <typename problem_t> void QuokkaSimulation<problem_t>::readParmParse()
 		}
 	}
 
+	{
+		amrex::ParmParse const pp("beta_cooling");
+		pp.query("enabled", enableBetaCooling_);
+		if (enableBetaCooling_) {
+			using EOS = quokka::EOS<problem_t>;
+			if constexpr (Physics_Traits<problem_t>::is_hydro_enabled && std::is_same_v<EOS, quokka::EOSIdeal<problem_t>> &&
+				      quokka::EOS_Traits<problem_t>::gamma > 1.0) {
+				quokka::BetaCoolingParams params;
+				Real central_mass = 0.0;
+				Real irradiation_temperature = 0.0;
+				pp.get("beta", params.beta);
+				bool const has_omega = pp.query("omega", params.omega) != 0;
+				bool const has_mass = pp.query("central_mass", central_mass) != 0;
+				pp.query("irradiation_temperature", irradiation_temperature);
+				AMREX_ALWAYS_ASSERT_WITH_MESSAGE(std::isfinite(params.beta) && params.beta > 0.0,
+								 "beta_cooling.beta must be finite and positive");
+				AMREX_ALWAYS_ASSERT_WITH_MESSAGE(has_omega != has_mass, "beta_cooling requires exactly one of omega and central_mass");
+				AMREX_ALWAYS_ASSERT_WITH_MESSAGE(has_omega ? (std::isfinite(params.omega) && params.omega > 0.0)
+									   : (std::isfinite(central_mass) && central_mass > 0.0),
+								 "beta_cooling.omega or beta_cooling.central_mass must be finite and positive");
+				AMREX_ALWAYS_ASSERT_WITH_MESSAGE(std::isfinite(irradiation_temperature) && irradiation_temperature >= 0.0,
+								 "beta_cooling.irradiation_temperature must be finite and nonnegative");
+
+				amrex::Vector<Real> center;
+				if (pp.queryarr("center", center) != 0) {
+					AMREX_ALWAYS_ASSERT_WITH_MESSAGE(has_mass && center.size() == AMREX_SPACEDIM,
+									 "beta_cooling.center requires central_mass and one coordinate per dimension");
+					for (int dir = 0; dir < AMREX_SPACEDIM; ++dir) {
+						AMREX_ALWAYS_ASSERT_WITH_MESSAGE(std::isfinite(center[dir]),
+										 "beta_cooling.center must contain finite coordinates");
+						params.center[dir] = center[dir];
+					}
+				}
+				if (has_mass) {
+					const Real gm = Gconst_ * central_mass;
+					AMREX_ALWAYS_ASSERT_WITH_MESSAGE(std::isfinite(gm) && gm > 0.0,
+									 "beta cooling requires a finite, positive G times central_mass");
+					params.sqrt_gm = std::sqrt(gm);
+				}
+				params.irradiation_energy = (irradiation_temperature > 0.0) ? EOS::ComputeEintFromTgas(1.0, irradiation_temperature) : 0.0;
+				params.minimum_energy = EOS::ComputeEintFromTgas(1.0, amrex::max(0.0, tempFloor_));
+				betaCoolingParams_ = params;
+			} else {
+				amrex::Abort("beta_cooling.enabled requires hydrodynamics with the gamma-law ideal EOS and gamma > 1");
+			}
+		}
+	}
+
 	// set thermal conduction runtime parameters
 	{
 		amrex::ParmParse const hpp("conduction");
@@ -1291,6 +1343,9 @@ auto QuokkaSimulation<problem_t>::addStrangSplitSourcesWithBuiltin(amrex::MultiF
 	// start by assuming cooling integrator is successful.
 	bool cool_success = true;
 	auto const applyCooling = [&]() {
+		if (enableBetaCooling_) {
+			quokka::applyBetaCooling<problem_t>(state, geom[lev], dt, betaCoolingParams_);
+		}
 		if constexpr (quokka::EOS<problem_t>::is_tabulated) {
 			if (enableCooling_ != 1) {
 				return;

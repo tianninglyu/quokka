@@ -1,12 +1,12 @@
 # Cooling Module
 
-Radiative cooling in Quokka is selected at compile time by the `EOSBackend` member of `quokka::EOS_Traits<problem_t>`. The backend determines both how gas temperature is computed and whether a cooling source term is applied at all. Selecting the tabulated backend enables the cooling module; the integrator can then be toggled at runtime by `cooling.enabled` (on by default).
+The tabulated radiative cooling model is selected at compile time by the `EOSBackend` member of `quokka::EOS_Traits<problem_t>`. The backend determines how gas temperature is computed and whether the tabulated cooling source term is available. Selecting the tabulated backend enables the cooling module; the integrator can then be toggled at runtime by `cooling.enabled` (on by default).
 
 ## Choosing an EOS backend
 
 | Backend | Cooling | Temperature from |
 |---------|---------|------------------|
-| `quokka::EOSIdeal<P>` | none | ideal gas law with constant \\(\mu\\) |
+| `quokka::EOSIdeal<P>` | optional beta cooling | ideal gas law with constant \\(\mu\\) |
 | `quokka::EOSTabulated<P>` | tabulated (Grackle-derived) | resampled table lookup |
 | `quokka::EOSMicrophysics<P>` | Microphysics reaction network | Microphysics EOS |
 
@@ -24,7 +24,7 @@ If `EOSBackend` is omitted, the default is `EOSMicrophysics<P>` when the target 
 
 ### EOSIdeal
 
-The gamma-law ideal gas EOS, and the default for most problems. Temperature follows from \\(e\_{\rm int} = k\_B T / [(\gamma - 1) \mu m\_u]\\) with the constant `mean_molecular_weight` from `EOS_Traits`. No cooling source term is applied, and `cooling.*` parameters have no effect.
+The gamma-law ideal gas EOS, and the default for most problems. Temperature follows from \\(e\_{\rm int} = k\_B T / [(\gamma - 1) \mu m\_u]\\) with the constant `mean_molecular_weight` from `EOS_Traits`. The optional beta cooling source is configured under `beta_cooling`.
 
 ### EOSTabulated
 
@@ -35,6 +35,25 @@ Applies optically-thin radiative cooling as a Strang-split source term, and comp
 Delegates the EOS to the [Microphysics](https://github.com/AMReX-Astro/Microphysics) submodule, so that temperature is consistent with the evolving chemical species tracked by the reaction network (`chemstate.xn`). Cooling and heating are handled by the network itself rather than by a table, and are advanced by the chemistry burner (`quokka::chemistry::computeChemistry`) rather than by the cooling integrator.
 
 This is the backend for every target compiled with `CHEMISTRY` or `PHOTOCHEMISTRY`, which covers both primordial chemistry problems (`PrimordialChem`, `PopIII`) and photoionization problems (`DTypeFront_JAFF`, `DTypeFrontVC`, `StromgrenSphere`, `StromgrenSphereRSLA`, `OneZonePhotoionization`) — including hydro-enabled ones. None of these set `EOSBackend` explicitly; they receive `EOSMicrophysics` as the default backend for their compile definition. See the chemistry module and [Photoionization](photoionization.md) for details.
+
+## Beta cooling
+
+Beta cooling relaxes the gas specific internal energy toward the energy at a prescribed irradiation temperature. The relaxation time is \\(t\_{\rm cool} = \beta / \Omega\\), and the source update integrates this equation analytically in each Strang half-step. Gas above the irradiation temperature cools and gas below it heats. The source updates the internal and total gas energies while preserving density and momentum.
+
+Beta cooling is available for hydro and MHD problems using the gamma-law ideal EOS with `gamma > 1`. Enable it at runtime, for example with a constant orbital frequency:
+
+```toml
+beta_cooling.enabled = 1
+beta_cooling.beta = 10.0
+beta_cooling.omega = 1.0
+beta_cooling.irradiation_temperature = 20.0
+```
+
+- `beta` is positive and dimensionless, and `omega` is positive in inverse code time units.
+- To use a Keplerian frequency, replace `omega` with a positive `central_mass` in code mass units. The source uses \\(\Omega = \sqrt{GM/r^3}\\), with the simulation's gravitational constant and the distance to `beta_cooling.center`. The center defaults to the origin and accepts one code-length coordinate per spatial dimension. A cell centered exactly at that point skips this source. Set up disk gravity separately.
+- `irradiation_temperature` is in the EOS temperature units and defaults to zero. At zero, the energy decays toward zero subject to the simulation temperature floor and the EOS minimum temperature.
+
+The relaxation prescription follows [GIZMO's disk beta cooling](https://github.com/pfhopkins/gizmo/blob/gpu_kokkos_unified/src/cooling/disk_betacool.h).
 
 ## The EOSTabulated cooling model
 

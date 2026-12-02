@@ -1,0 +1,16 @@
+geometry.prob_lo = [0.0, 0.0, 0.0]
+geometry.prob_hi = [1.0, 1.0, 1.0]
+quokka.bc = ["periodic", "periodic", "periodic"]
+
+amr.n_cell = [8, 8, 8]
+amr.max_level = 0
+amr.blocking_factor = 4
+
+stop_time = 0.2
+constant_dt = 0.02
+plotfile_interval = -1
+
+beta_cooling.enabled = 1
+beta_cooling.beta = 0.4
+beta_cooling.omega = 2.0
+beta_cooling.irradiation_temperature = 1.0
