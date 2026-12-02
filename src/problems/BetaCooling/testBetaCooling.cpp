@@ -8,8 +8,7 @@
 
 #include "QuokkaSimulation.hpp"
 
-struct BetaCoolingProblem {
-};
+struct BetaCoolingProblem {};
 
 template <> struct Physics_Traits<BetaCoolingProblem> : DefaultPhysicsTraits {
 	static constexpr bool is_hydro_enabled = true;
