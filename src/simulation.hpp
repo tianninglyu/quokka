@@ -1213,6 +1213,17 @@ template <typename problem_t> void AMRSimulation<problem_t>::setInitialCondition
 		// start simulation from the beginning
 		const amrex::Real time = 0.0;
 		InitFromScratch(time);
+		if constexpr (Physics_Traits<problem_t>::is_mhd_enabled) {
+			if (do_reflux != 0) {
+				// AMReX may remake a coarse layout during initial gridding without remaking
+				// its unchanged child. Edge flux registers depend on both final layouts.
+				for (int lev = 1; lev <= finestLevel(); ++lev) {
+					const int nemf_vars = 1;
+					emf_reg_[lev] = std::make_unique<amrex::EdgeFluxRegister>(boxArray(lev), boxArray(lev - 1), DistributionMap(lev),
+											    DistributionMap(lev - 1), Geom(lev), Geom(lev - 1), nemf_vars);
+				}
+			}
+		}
 		AverageDown();
 
 		postInitialization();
@@ -3485,11 +3496,6 @@ void AMRSimulation<problem_t>::MakeNewLevelFromScratch(int level, amrex::Real ti
 
 	if (level > 0 && (do_reflux != 0)) {
 		flux_reg_[level] = std::make_unique<amrex::FluxRegister>(ba, dm, refRatio(level - 1), level, ncomp_cc);
-		if constexpr (Physics_Traits<problem_t>::is_mhd_enabled) {
-			const int nemf_vars = 1;
-			emf_reg_[level] = std::make_unique<amrex::EdgeFluxRegister>(ba, boxArray(level - 1), dm, DistributionMap(level - 1), Geom(level),
-										    Geom(level - 1), nemf_vars);
-		}
 	}
 
 	// face-centred
